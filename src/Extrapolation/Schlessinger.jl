@@ -1,4 +1,6 @@
 module Schlessinger
+
+    using Polynomials
     
     struct SchlessingerExtrapolator{Ta<:Number}
         n::Int
@@ -58,7 +60,7 @@ module Schlessinger
             @assert num_schlessingers <= binomial(n, num_leave_out)
             
             # Distinct leave-out sets, seeded order
-            leave_outs = shuffle(Xoshiro(seed), collect(combinations(1:n, num_leave_out)))[1:num_schlessingers]
+            leave_outs = leave_out_sets(n, num_leave_out; seed=seed)[1:num_schlessingers]
 
             schl_array = Vector{SchlessingerExtrapolator{Ta}}(undef, num_schlessingers)
             for (i, left_out) in enumerate(leave_outs)
@@ -68,6 +70,13 @@ module Schlessinger
 
             new{Ta}(num_schlessingers, num_leave_out, schl_array)
         end
+
+        SchlessingerEnsembleExtrapolator(schl_array::Vector{SchlessingerExtrapolator{Ta}}, num_leave_out::Int) where {Ta<:Number} =
+            new{Ta}(length(schl_array), num_leave_out, schl_array)
+    end
+
+    function leave_out_sets(n::Int, num_leave_out::Int; seed=1234)::Vector{Vector{Int}}
+        return shuffle(Xoshiro(seed), collect(combinations(1:n, num_leave_out)))
     end
 
     function value_at(z::Number, ensemble::SchlessingerEnsembleExtrapolator; num_mad=3.0, warn_tol=1e-2, do_warn=false)
@@ -172,5 +181,31 @@ module Schlessinger
         
         # Mean of the kept members
         return mean(view(vals, 1:num_kept))
+    end
+
+    # Poles of one Schlessinger fraction: zeros of the numerator P_N of the denominator, P_k = P_{k−1} + a_k (z − z_k) P_{k−2}
+    function poles(schlessinger::SchlessingerExtrapolator)::Tuple{Vector{ComplexF64}, Vector{ComplexF64}}
+        P_prev = Polynomial(ComplexF64[1])     # P_{-1}
+        P      = Polynomial(ComplexF64[1])     # P_0
+
+        Q_prev = Polynomial(ComplexF64[0])
+        Q = Polynomial(ComplexF64[1])
+
+        for k in eachindex(schlessinger.a)
+            c_k = schlessinger.a[k] * Polynomial(ComplexF64[-schlessinger.z_vals[k], 1])     # a_k (z − z_k)
+            
+            P_next = P + c_k * P_prev
+            P_prev = P
+            P      = P_next
+
+            Q_next = Q + c_k * Q_prev
+            Q_prev = Q
+            Q      = Q_next
+        end
+    
+        pole_positions = roots(P)
+        residues = schlessinger.f_vals[1] .* Q.(pole_positions) ./ derivative(P).(pole_positions)
+
+        return pole_positions, residues     # assuming first order poles, otherwise Inf or Nan
     end
 end
