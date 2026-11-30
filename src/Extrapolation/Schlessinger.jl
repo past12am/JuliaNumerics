@@ -183,6 +183,40 @@ module Schlessinger
         return mean(view(vals, 1:num_kept))
     end
 
+
+
+    
+    # MAD → standard deviation of a normal distribution
+    const MAD_TO_SIGMA = 1.4826
+
+
+    """1.4826 MAD of `values` around their componentwise median."""
+    function spread(values::AbstractVector{<:Number})::Float64
+        values_median = median(real.(values)) + 1im * median(imag.(values))
+        return MAD_TO_SIGMA * median(abs.(values .- values_median))
+    end
+
+    """Value of the ensemble at z and its spread (1.4826 MAD of the members)."""
+    function ensemble_value_and_spread_at(z::Number, ensemble::SchlessingerEnsembleExtrapolator)::Tuple{ComplexF64, Float64}
+        members = [value_at(z, member) for member in ensemble.schl_array]
+        return value_at(z, ensemble), spread(members)
+    end
+
+    """
+    ensemble_derivative_and_spread_at(z, ensemble)
+
+    d/dz of a Schlessinger ensemble at `z` (central difference) and its spread (1.4826 MAD of the members' derivatives).
+    """
+    function ensemble_derivative_and_spread_at(z::Number, ensemble::SchlessingerEnsembleExtrapolator; rel_step=1e-3)::Tuple{ComplexF64, Float64}
+        h::Float64 = rel_step * max(abs(z), 1.0)
+
+        derivative = (value_at(z + h, ensemble) - value_at(z - h, ensemble)) / (2.0 * h)
+        members = [(value_at(z + h, member) - value_at(z - h, member)) / (2.0 * h) for member in ensemble.schl_array]
+
+        return derivative, spread(members)
+    end
+
+
     # Poles of one Schlessinger fraction: zeros of the numerator P_N of the denominator, P_k = P_{k−1} + a_k (z − z_k) P_{k−2}
     function poles(schlessinger::SchlessingerExtrapolator)::Tuple{Vector{ComplexF64}, Vector{ComplexF64}}
         P_prev = Polynomial(ComplexF64[1])     # P_{-1}
