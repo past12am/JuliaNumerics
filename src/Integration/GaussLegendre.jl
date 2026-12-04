@@ -45,8 +45,8 @@ module GaussLegendre
 
 
     ##################### Gauss Legendre, folded half period #####################
-    # ∫_0^π dφ f(cos φ) ≈ Σ w_i f(x_i), x_i = cos φ_i: GL with 2N nodes on [0, 2π] folded onto [0, π]
-    # (mirror nodes 2π − φ give the same cos φ), N nodes clustered at φ = 0 (x = 1)
+    # ∫_0^π dφ g(φ) ≈ Σ w_i g(φ_i) for g(φ) = f(cos φ): GL with 2N nodes on [0, 2π] folded onto [0, π]
+    # (mirror nodes 2π − φ give the same cos φ), N nodes φ_i clustered at φ = 0
     struct GaussLegendreFoldedData
         x::Vector{Float64}
         w::Vector{Float64}
@@ -55,7 +55,7 @@ module GaussLegendre
             gl_data = GaussLegendreData(2 * N)
             lower_half = findall(gl_data.x .< 0.0)
 
-            x = cos.(pi .* (gl_data.x[lower_half] .+ 1.0))
+            x = pi .* (gl_data.x[lower_half] .+ 1.0)
             w = pi .* gl_data.w[lower_half]
 
             return new(x, w)
