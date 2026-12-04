@@ -43,7 +43,39 @@ module GaussLegendre
         end
     end
 
-    function integrate(integrator::GaussLegendreIntegrator, f::Function)
+
+    ##################### Gauss Legendre, folded half period #####################
+    # ∫_0^π dφ f(cos φ) ≈ Σ w_i f(x_i), x_i = cos φ_i: GL with 2N nodes on [0, 2π] folded onto [0, π]
+    # (mirror nodes 2π − φ give the same cos φ), N nodes clustered at φ = 0 (x = 1)
+    struct GaussLegendreFoldedData
+        x::Vector{Float64}
+        w::Vector{Float64}
+
+        GaussLegendreFoldedData(N::Int) = begin
+            gl_data = GaussLegendreData(2 * N)
+            lower_half = findall(gl_data.x .< 0.0)
+
+            x = cos.(pi .* (gl_data.x[lower_half] .+ 1.0))
+            w = pi .* gl_data.w[lower_half]
+
+            return new(x, w)
+        end
+    end
+
+    struct GaussLegendreFoldedIntegrator <: Integrators.Integrator
+        data::GaussLegendreFoldedData
+
+        GaussLegendreFoldedIntegrator(N::Int) = begin
+            return new(GaussLegendreFoldedData(N))
+        end
+    end
+
+    const GaussLegendreRule = Union{GaussLegendreIntegrator, GaussLegendreFoldedIntegrator}
+
+
+    ##################### Integration functions #####################
+
+    function integrate(integrator::GaussLegendreRule, f::Function)
         sum::ComplexF64 = 0
         for i = 1:length(integrator.data.x)
             sum += integrator.data.w[i] * f(integrator.data.x[i])
@@ -52,7 +84,7 @@ module GaussLegendre
         return sum
     end
 
-    function integrate_vector_entrywise(integrator::GaussLegendreIntegrator, f::Function)
+    function integrate_vector_entrywise(integrator::GaussLegendreRule, f::Function)
         x = integrator.data.x
         w = integrator.data.w
 
@@ -62,6 +94,19 @@ module GaussLegendre
         end
 
         return sum
+    end
+
+    function integrate_vector_entrywise!(out::AbstractArray{<:Number}, f_buffer::AbstractArray{<:Number}, integrator::GaussLegendreRule, f::Function)
+        x = integrator.data.x
+        w = integrator.data.w
+
+        fill!(out, zero(eltype(out)))
+        for i = 1:length(x)
+            f(f_buffer, x[i])   # f_buffer[i, a] = f(x_i) at each i, a
+            out .+= w[i] .* f_buffer
+        end
+
+        return out
     end
 
     function integrate(integrator::GaussLegendreIntegrator, f::Function, a::Number, b::Number)
